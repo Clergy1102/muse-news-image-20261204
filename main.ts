@@ -18,6 +18,7 @@
 // Run locally with:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
@@ -57,6 +58,9 @@ function jpegSize(buf: Buffer): { width: number; height: number } | null {
 
 const b64 = fs.readFileSync(path.join(root, 'entry.png.b64'), 'utf8').trim();
 if (b64.length % 4 !== 0) die('entry.png.b64: base64 length is not a multiple of four');
+// Buffer.from silently drops characters outside the alphabet, so check first:
+// a stray character would otherwise decode to different bytes than the file holds.
+if (/[^A-Za-z0-9+/=]/.test(b64)) die('entry.png.b64: characters outside the base64 alphabet');
 const bytes = Buffer.from(b64, 'base64');
 if (bytes.length === 0) die('entry.png.b64: decoded to nothing');
 if (bytes.length > LIMIT) die(`entry.png.b64: decoded to ${bytes.length} bytes, over the 1 MiB cap`);
@@ -71,4 +75,5 @@ fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(dest, bytes);
 const back = fs.readFileSync(dest);
 if (!back.equals(bytes)) die('entry.png: read-back differs from what was written');
-console.log(`wrote ${dest} (${bytes.length} bytes, 1024x1024 JPEG)`);
+const sha = crypto.createHash('sha256').update(back).digest('hex');
+console.log(`wrote ${dest} (${bytes.length} bytes, 1024x1024 JPEG, sha256 ${sha})`);
